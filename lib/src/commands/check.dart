@@ -33,18 +33,25 @@ typedef Project = ({
   List<String> changedFiles,
 });
 
+bool isRelevantPackageChange({
+  required String changedFile,
+  required String packageRoot,
+}) {
+  if (p.extension(changedFile) != '.dart') {
+    return false;
+  }
+  if (p.basenameWithoutExtension(changedFile).contains('.')) {
+    return false;
+  }
+
+  final testFolder = p.join(packageRoot, 'test');
+  return !p.equals(changedFile, testFolder) &&
+      !p.isWithin(testFolder, changedFile);
+}
+
 Future<List<Project>> _groupChangedFiles(List<String> changedFiles) async {
   final pubspecForChanges = <({File pubspec, String changedFile})>[];
   for (final changedFile in changedFiles) {
-    if (p.extension(changedFile) != '.dart') {
-      // We only care about Dart files.
-      continue;
-    }
-    if (p.basenameWithoutExtension(changedFile).contains('.')) {
-      // Generated file, skip it.
-      continue;
-    }
-
     final enclosingPubspec = findAncestorFile(
       changedFile,
       'pubspec.yaml',
@@ -55,13 +62,11 @@ Future<List<Project>> _groupChangedFiles(List<String> changedFiles) async {
       // No enclosing pubspec.yaml found, this change is not in a package.
       continue;
     }
-    final testFolder = p.join(
-      enclosingPubspec.parent.path,
-      'test',
-    );
-
-    if (!p.isWithin(testFolder, changedFile)) {
-      // We only count changes in the test folder.
+    if (!isRelevantPackageChange(
+      changedFile: changedFile,
+      packageRoot: enclosingPubspec.parent.path,
+    )) {
+      // Ignore changes that do not affect package runtime code.
       continue;
     }
 
